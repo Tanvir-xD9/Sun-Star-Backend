@@ -18,8 +18,9 @@ export const verifyToken = (req, res, next) => {
 
     next();
   } catch (err) {
-    return res.status(403).json({
-      message: "Invalid token",
+    // 401 (not 403) so the website refreshes the expired access token and retries.
+    return res.status(401).json({
+      message: "Invalid or expired token",
     });
   }
 };

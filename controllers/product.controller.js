@@ -378,16 +378,21 @@ export const updateProduct = async (req, res) => {
       values.push(sku || null);
     }
 
+    // New photos picked while editing replace the product's whole gallery.
+    const newImages = (req.files?.images || []).map(
+      (file) => `/uploads/news/${file.filename}`,
+    );
+
     if (req.file) {
       fields.push("thumbnail = ?");
       values.push(`/uploads/news/${req.file.filename}`);
     } else if (req.files) {
-      if (req.files.thumbnail && req.files.thumbnail[0]) {
+      if (newImages.length > 0) {
+        fields.push("thumbnail = ?");
+        values.push(newImages[0]);
+      } else if (req.files.thumbnail && req.files.thumbnail[0]) {
         fields.push("thumbnail = ?");
         values.push(`/uploads/news/${req.files.thumbnail[0].filename}`);
-      } else if (req.files.images && req.files.images[0]) {
-        fields.push("thumbnail = ?");
-        values.push(`/uploads/news/${req.files.images[0].filename}`);
       }
     }
 
@@ -397,6 +402,15 @@ export const updateProduct = async (req, res) => {
         `UPDATE products SET ${fields.join(", ")} WHERE id = ?`,
         values,
       );
+    }
+
+    if (newImages.length > 0) {
+      await pool.query("DELETE FROM product_images WHERE productId = ?", [
+        productId,
+      ]);
+      await pool.query("INSERT INTO product_images (url, productId) VALUES ?", [
+        newImages.map((url) => [url, productId]),
+      ]);
     }
 
     const updated = await fetchProductWithRelations(productId);
