@@ -1,0 +1,9 @@
+enum Roles {
+  ADMIN
+  MODERATOR
+  REPORTER
+}
+enum NewsStatus {
+  DRAFT
+  PUBLISHED
+}

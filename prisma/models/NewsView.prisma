@@ -1,0 +1,11 @@
+model NewsView {
+  id        String   @id @default(uuid())
+  newsId    String
+  news      News     @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  viewedAt  DateTime @default(now())
+  ip        String?
+  userAgent String?
+
+  @@index([viewedAt])
+  @@map("NewsView")
+}

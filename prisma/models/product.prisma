@@ -1,0 +1,33 @@
+model Product {
+  id            Int            @id @default(autoincrement())
+  title         String
+  slug          String         @unique
+  sku           String?        @unique
+  description   String?
+  price         Float
+  discountPrice Float?
+  stock         Int            @default(0)
+  isFeatured    Boolean        @default(false)
+  isActive      Boolean        @default(true)
+  thumbnail     String?
+
+  categoryId    Int?
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  images        ProductImage[]
+
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@map("products")
+}
+
+model ProductImage {
+  id        Int      @id @default(autoincrement())
+  url       String
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@map("product_images")
+}
