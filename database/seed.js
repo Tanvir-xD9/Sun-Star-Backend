@@ -54,9 +54,24 @@ async function seed() {
   try {
     console.log("Applying MySQL schema.sql...");
     const schemaPath = path.resolve("database/schema.sql");
-    const schemaSql = fs.readFileSync(schemaPath, "utf8");
+    // Use DB_NAME instead of the sunstar_db written in schema.sql. On cPanel the
+    // database is made in the panel first (with a prefix) and the user may not be
+    // allowed to create databases, so that step may fail and is skipped.
+    const dbName = process.env.DB_NAME || "sunstar_db";
+    const schemaSql = fs
+      .readFileSync(schemaPath, "utf8")
+      .replace(/^CREATE DATABASE[^;]*;\s*/im, "")
+      .replace(/^USE [^;]*;\s*/im, "");
+    try {
+      await connection.query(
+        `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+      );
+    } catch (err) {
+      console.log(`Skipping CREATE DATABASE (${err.code}); using existing ${dbName}.`);
+    }
+    await connection.query(`USE \`${dbName}\``);
     await connection.query(schemaSql);
-    console.log("MySQL tables ready in sunstar_db.");
+    console.log(`MySQL tables ready in ${dbName}.`);
 
     const hashedPassword = await argon2.hash("admin123");
     await connection.query(
