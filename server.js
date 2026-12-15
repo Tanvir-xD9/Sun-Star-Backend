@@ -5,7 +5,10 @@ import express from "express";
 import fs from "fs";
 import https from "https";
 import routes from "./routes/index.js";
+import { migrate } from "./database/migrate.js";
 import path from "path";
+
+await migrate();
 
 const app = express();
 const PORT = process.env.PORT || 5000;

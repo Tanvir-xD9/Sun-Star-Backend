@@ -1,11 +1,29 @@
 import pool from "../config/dbConfig.js";
 
+// Returns an error message if parentId can't be the parent of category id, else null.
+const checkParent = async (id, parentId) => {
+  if (parentId === null) return null;
+  if (id !== null && parentId === id) return "A category can't be its own parent.";
+  let current = parentId;
+  for (let depth = 0; current !== null; depth++) {
+    const [rows] = await pool.query("SELECT parentId FROM categories WHERE id = ?", [current]);
+    if (rows.length === 0) return depth === 0 ? "Parent category not found." : null;
+    if (depth > 20) return "Category tree is too deep.";
+    current = rows[0].parentId;
+    if (id !== null && current === id) return "A category can't be placed under its own sub-category.";
+  }
+  return null;
+};
+
+const toParentId = (value) => (value ? Number(value) : null);
+
 /**
  * Create Category
  */
 export const createCategory = async (req, res) => {
   try {
     const { name, slug, description, isActive = true } = req.body;
+    const parentId = toParentId(req.body.parentId);
 
     const slugRegex = /^[a-z0-9-]+$/;
     if (!slugRegex.test(slug)) {
@@ -16,9 +34,14 @@ export const createCategory = async (req, res) => {
       });
     }
 
+    const parentError = await checkParent(null, parentId);
+    if (parentError) {
+      return res.status(400).json({ success: false, message: parentError });
+    }
+
     const [result] = await pool.query(
-      "INSERT INTO categories (name, slug, description, isActive) VALUES (?, ?, ?, ?)",
-      [name, slug, description || null, isActive ? 1 : 0],
+      "INSERT INTO categories (name, slug, description, parentId, isActive) VALUES (?, ?, ?, ?, ?)",
+      [name, slug, description || null, parentId, isActive ? 1 : 0],
     );
 
     const [rows] = await pool.query("SELECT * FROM categories WHERE id = ?", [
@@ -68,10 +91,11 @@ export const getCategories = async (req, res) => {
       conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [catRows] = await pool.query(
-      `SELECT c.*,
+      `SELECT c.*, parent.name AS parentName,
         (SELECT COUNT(*) FROM products p WHERE p.categoryId = c.id) AS productCount,
         (SELECT p2.thumbnail FROM products p2 WHERE p2.categoryId = c.id ORDER BY p2.id ASC LIMIT 1) AS firstThumbnail
        FROM categories c
+       LEFT JOIN categories parent ON parent.id = c.parentId
        ${whereClause}
        ORDER BY c.createdAt DESC
        LIMIT ? OFFSET ?`,
@@ -88,6 +112,8 @@ export const getCategories = async (req, res) => {
       name: c.name,
       slug: c.slug,
       description: c.description,
+      parentId: c.parentId ?? null,
+      parentName: c.parentName ?? null,
       isActive: Boolean(c.isActive),
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
@@ -186,6 +212,7 @@ export const updateCategory = async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { name, slug, description, isActive } = req.body;
+    const parentId = toParentId(req.body.parentId);
 
     const slugRegex = /^[a-z0-9-]+$/;
     if (!slugRegex.test(slug)) {
@@ -196,9 +223,14 @@ export const updateCategory = async (req, res) => {
       });
     }
 
+    const parentError = await checkParent(id, parentId);
+    if (parentError) {
+      return res.status(400).json({ success: false, message: parentError });
+    }
+
     await pool.query(
-      "UPDATE categories SET name = ?, slug = ?, description = ?, isActive = ? WHERE id = ?",
-      [name, slug, description || null, isActive ? 1 : 0, id],
+      "UPDATE categories SET name = ?, slug = ?, description = ?, parentId = ?, isActive = ? WHERE id = ?",
+      [name, slug, description || null, parentId, isActive ? 1 : 0, id],
     );
 
     const [rows] = await pool.query("SELECT * FROM categories WHERE id = ?", [
@@ -227,7 +259,7 @@ export const deleteCategory = async (req, res) => {
     const id = Number(req.params.id);
 
     const [rows] = await pool.query(
-      `SELECT c.id,
+      `SELECT c.id, c.parentId,
         (SELECT COUNT(*) FROM products p WHERE p.categoryId = c.id) AS productCount
        FROM categories c WHERE c.id = ? LIMIT 1`,
       [id],
@@ -248,6 +280,8 @@ export const deleteCategory = async (req, res) => {
       });
     }
 
+    // Sub-categories move up to the deleted category's parent.
+    await pool.query("UPDATE categories SET parentId = ? WHERE parentId = ?", [rows[0].parentId, id]);
     await pool.query("DELETE FROM categories WHERE id = ?", [id]);
 
     return res.json({

@@ -186,7 +186,10 @@ export const getProducts = async (req, res) => {
       params.push(`%${search}%`, `%${search}%`);
     }
     if (categoryId) {
-      conditions.push("p.categoryId = ?");
+      // A category's page also lists its sub-categories' products.
+      conditions.push(
+        "p.categoryId IN (WITH RECURSIVE tree AS (SELECT id FROM categories WHERE id = ? UNION ALL SELECT c.id FROM categories c JOIN tree ON c.parentId = tree.id) SELECT id FROM tree)",
+      );
       params.push(Number(categoryId));
     }
     if (isFeatured !== undefined) {
